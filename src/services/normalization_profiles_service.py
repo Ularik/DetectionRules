@@ -1,5 +1,9 @@
 from src.services.base import BaseService
-from src.normalization_profiles.schemas import NormalizationProfileSchema, NormalizationProfileTestSchema
+from src.normalization_profiles.schemas import (
+    NormalizationFieldSchema,
+    NormalizationProfileSchema,
+    NormalizationProfileTestSchema,
+)
 
 
 class NormalizationProfileService(BaseService):
@@ -27,3 +31,12 @@ class NormalizationProfileService(BaseService):
 
     async def get_fields(self):
         return await self.main_backend.get("/normalization-fields")
+
+    async def create_field(self, data: NormalizationFieldSchema):
+        return await self.main_backend.post("/normalization-fields", data=data)
+
+    async def update_field(self, field_name: str, data: NormalizationFieldSchema):
+        return await self.main_backend.put(f"/normalization-fields/{field_name}", data=data)
+
+    async def delete_field(self, field_name: str):
+        return await self.main_backend.delete(f"/normalization-fields/{field_name}")

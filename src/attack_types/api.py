@@ -9,6 +9,7 @@ from src.attack_types.schemas import (
     AttackTypeResponseSchema,
     AttackTypeUpdateSchema,
 )
+from src.correlation_rules.schemas import SequenceItemSchema
 from src.exceptions.schemas import error_responses
 from src.services.attack_types import AttackTypesService
 from src.services.reference_service import ReferenceService
@@ -27,6 +28,16 @@ async def get_attack_types(
 ):
     result = await AttackTypesService(db).get_attack_types()
     return result
+
+
+@router.get("/sequence", response_model=list[SequenceItemSchema],
+            summary="Справочник для поля sequence правила корреляции",
+            description="Типы атак и категории детектирования, из которых строится последовательность правила корреляции.",
+            responses=error_responses(502, 504))
+async def get_sequence(
+        db: DBDep
+):
+    return await ReferenceService(db).get_sequence_types()
 
 
 @router.get("/attach-group", response_model=AttackGroupsResponseSchema)

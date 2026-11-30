@@ -1,6 +1,6 @@
-from typing import Any, List, Optional
+from typing import Annotated, Any, List, Optional
 from datetime import datetime
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, ConfigDict, WithJsonSchema, field_validator
 import re
 
 from src.incidents.schemas import IncidentTestSchema
@@ -106,6 +106,26 @@ MITRE_IDS_DESCRIPTION = "Техники MITRE ATT&CK (значения — из 
 NAME_DESCRIPTION = "Отображаемое название правила корреляции (не correlation_id)"
 
 
+def _sequence_from_str(v: Any) -> Any:
+    """Движок принимает в sequence только список: строку разбиваем по запятым ("a, b" → ["a", "b"])"""
+    if isinstance(v, str):
+        return [item.strip() for item in v.split(",") if item.strip()]
+    return v
+
+
+# sequence в запросах: список значений или строка через запятую
+SequenceRequestField = Annotated[
+    List[str],
+    BeforeValidator(_sequence_from_str),
+    WithJsonSchema({
+        "anyOf": [
+            {"type": "array", "items": {"type": "string"}, "minItems": 1},
+            {"type": "string", "minLength": 1},
+        ],
+    }),
+]
+
+
 # ----------------------------------------------------------------------
 # Правило в теле POST /test — CorrelationRuleTestData из API движка (без mitre_ids)
 # ----------------------------------------------------------------------
@@ -119,11 +139,14 @@ class CorrelationRuleTestRuleSchema(CorrelationRuleBaseSchema):
         description="Описание логики правила",
         examples=["Корреляция SSH brute force и последующего успешного входа"],
     )
-    sequence: List[str] = Field(
+    sequence: SequenceRequestField = Field(
         ...,
         min_length=1,
-        description="Последовательность типов инцидентов/атак, которые должны связаться",
-        examples=[["ssh_bruteforce", "successful_login_after_bruteforce"]],
+        description="Последовательность типов инцидентов/атак, которые должны связаться "
+                    "(value из GET /api/attack-types/sequence): список или строка через запятую — "
+                    "строка приводится к списку",
+        examples=[["ssh_bruteforce", "successful_login_after_bruteforce"],
+                  "ssh_bruteforce, successful_login_after_bruteforce"],
     )
     group_by: List[str] = Field(
         ...,

@@ -1,7 +1,12 @@
 from fastapi import APIRouter
-from src.dependencies import DBDep
+from src.dependencies import DBDep, EditorUserDep
+from src.exceptions.schemas import error_responses
 from src.services.normalization_profiles_service import NormalizationProfileService
-from src.normalization_profiles.schemas import NormalizationProfileSchema, NormalizationProfileTestSchema
+from src.normalization_profiles.schemas import (
+    NormalizationFieldSchema,
+    NormalizationProfileSchema,
+    NormalizationProfileTestSchema,
+)
 
 
 router = APIRouter(prefix="/normalization-profiles", tags=["Профили нормализации"])
@@ -29,6 +34,40 @@ async def get_fields(
 ):
     """Внутренние поля SIEM, доступные для настройки mapping."""
     return await NormalizationProfileService(db).get_fields()
+
+
+@router.post("/fields", status_code=201, summary="Добавить поле нормализации",
+             responses=error_responses(400, 401, 403, 409))
+async def post_field(
+        db: DBDep,
+        user: EditorUserDep,
+        data: NormalizationFieldSchema,
+):
+    """Прокси POST /normalization-fields движка: пользовательское поле в каталоге полей нормализации."""
+    return await NormalizationProfileService(db).create_field(data=data)
+
+
+@router.put("/fields/{field_name}", summary="Изменить поле нормализации",
+            responses=error_responses(400, 401, 403, 404))
+async def put_field(
+        db: DBDep,
+        user: EditorUserDep,
+        field_name: str,
+        data: NormalizationFieldSchema,
+):
+    """Прокси PUT /normalization-fields/{field_name} движка; тело передаётся целиком."""
+    return await NormalizationProfileService(db).update_field(field_name=field_name, data=data)
+
+
+@router.delete("/fields/{field_name}", summary="Удалить поле нормализации",
+               responses=error_responses(401, 403, 404))
+async def delete_field(
+        db: DBDep,
+        user: EditorUserDep,
+        field_name: str,
+):
+    """Прокси DELETE /normalization-fields/{field_name} движка."""
+    return await NormalizationProfileService(db).delete_field(field_name=field_name)
 
 
 @router.post("/test", summary="Проверить mapping без сохранения")

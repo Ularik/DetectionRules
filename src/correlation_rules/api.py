@@ -9,7 +9,6 @@ from src.correlation_rules.schemas import (
     CorrelationRuleTestResponseSchema,
     CorrelationRuleESSchema,
     CorrelationRuleDeleteResponseSchema,
-    SequenceItemSchema,
     GroupByResponseSchema,
     ScenarioTypesResponseSchema,
     ScenarioTypeCreateSchema,
@@ -21,7 +20,7 @@ from src.exceptions.schemas import error_responses
 
 
 _FORM_HINTS = (
-    "Значения полей формы: `sequence` — из GET /api/correlation-rules/sequence, "
+    "Значения полей формы: `sequence` — из GET /api/attack-types/sequence, "
     "`group_by` — из GET /api/correlation-rules/group-by-fields, "
     "`scenario_type` — из GET /api/correlation-rules/scenario-types, "
     "`mitre_ids` — из GET /api/mitre/mitre. "
@@ -40,15 +39,6 @@ async def get_crules(
         user: AuthUserDep
 ):
     return await CorrelationRuleService(db).get_crules()
-
-
-@router.get("/sequence", response_model=list[SequenceItemSchema],
-            summary="Справочник для поля sequence",
-            description="Типы атак и категории детектирования, из которых строится последовательность правила.")
-async def get_sequence(
-        db: DBDep
-):
-    return await ReferenceService(db).get_sequence_types()
 
 
 @router.get("/group-by-fields", response_model=GroupByResponseSchema,
