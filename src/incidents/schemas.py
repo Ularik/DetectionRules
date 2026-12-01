@@ -1,4 +1,4 @@
-from typing import Literal, Optional, Any
+from typing import Annotated, Literal, Optional, Any, Union
 from datetime import datetime
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
@@ -142,11 +142,69 @@ class ElasticEventRef(BaseModel):
     id: str
 
 
-class ScoreBreakdown(BaseModel):
-    mitre: str
-    technique: str
-    base: int
-    final: int
+class _ScoreBreakdownBase(BaseModel):
+    """Общие поля расчёта оценки риска; неописанные поля движка пропускаются как есть."""
+    model_config = ConfigDict(extra="allow")
+
+    base: int | float = Field(..., description="Базовая оценка")
+    final: int | float = Field(..., description="Итоговая оценка")
+
+
+class ScoreBreakdownMitre(_ScoreBreakdownBase):
+    """Оценка по технике MITRE ATT&CK."""
+    mitre: str = Field(..., description="ID техники MITRE", examples=["T1003"])
+    technique: str = Field(..., description="Название техники", examples=["Credential Access"])
+    sensitive_file: int | None = Field(None, description="Надбавка за обращение к чувствительному файлу")
+
+
+class ScoreBreakdownVolume(_ScoreBreakdownBase):
+    """Оценка по объёму событий за окно времени."""
+    technique: str | None = Field(None, description="Название техники", examples=["Linux Discovery"])
+    volume: int = Field(..., description="Надбавка за объём событий")
+    timestamped_events: int = Field(..., description="Число событий с временной меткой")
+    window_seconds: int = Field(..., description="Окно подсчёта, сек")
+    max_events_60s: int = Field(..., description="Максимум событий за 60 с")
+
+
+class ScoreBreakdownDetectionRule(_ScoreBreakdownBase):
+    """Оценка по сработавшим правилам обнаружения."""
+    source: Literal["detection_rule"] = Field(..., description="Источник оценки")
+    severity_hint: str | None = Field(None, description="Критичность из правила", examples=["low"])
+    detection_confidences: list[int | float] = Field(..., description="Уверенность сработавших правил")
+
+
+class ScoreBreakdownBehavior(_ScoreBreakdownBase):
+    """Поведенческая оценка по типу атаки и тактикам MITRE."""
+    source: str | None = Field(None, description="Источник оценки", examples=["auto_generic"])
+    attack_type: str = Field(..., description="Тип атаки")
+    tactics: list[str] = Field(..., description="Тактики MITRE")
+    behavior_signals: list[Any] = Field(default_factory=list, description="Поведенческие сигналы")
+    tactic_weight: int | None = Field(None, description="Вес тактик")
+    behavior_weight: int | None = Field(None, description="Вес поведенческих сигналов")
+    frequency: int | None = Field(None, description="Надбавка за частоту")
+    multiple_tactics: int | None = Field(None, description="Надбавка за несколько тактик")
+    success: int | None = Field(None, description="Надбавка за успешность")
+
+
+class ScoreBreakdownOther(BaseModel):
+    """Неизвестный формат расчёта (новый у движка): поля отдаются как есть."""
+    model_config = ConfigDict(extra="allow")
+
+    base: int | float | None = Field(None, description="Базовая оценка")
+    final: int | float | None = Field(None, description="Итоговая оценка")
+
+
+# Порядок важен: варианты проверяются слева направо, ScoreBreakdownOther — запасной.
+ScoreBreakdown = Annotated[
+    Union[
+        ScoreBreakdownMitre,
+        ScoreBreakdownVolume,
+        ScoreBreakdownDetectionRule,
+        ScoreBreakdownBehavior,
+        ScoreBreakdownOther,
+    ],
+    Field(union_mode="left_to_right", description="Расчёт оценки риска; набор полей зависит от способа расчёта"),
+]
 
 
 class Incident(BaseModel):
@@ -290,15 +348,47 @@ class IncidentTestSchema(BaseModel):
 
     Описаны основные поля схемы Incident внешнего API, остальные поля
     (их около сотни) принимаются как есть и передаются без изменений.
+
+    Поля инцидента и ключи `group_by` правила корреляции — разные уровни модели: при `group_by: ["source_user"]`
+    учётная запись в инциденте передаётся списком `source_users: ["admin"]`. Поля `source_user` в Incident
+    движка нет — переданное значение он отбросит, и инциденты не свяжутся.
     """
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="allow", json_schema_extra={
+        "examples": [
+            {
+                "incident_id": "test-1",
+                "attack_type": "ssh_bruteforce",
+                "source_ip": "10.0.0.5",
+                "source_ips": ["10.0.0.5"],
+                "source_users": ["admin"],
+                "destination_ip": "10.0.0.10",
+                "destination_hosts": ["srv-01"],
+                "severity": "medium",
+                "risk_score": 60,
+                "start_time": "2026-12-01T10:00:00+06:00",
+                "end_time": "2026-12-01T10:01:00+06:00",
+            }
+        ]
+    })
 
     incident_id: str = Field(..., description="Идентификатор инцидента")
     organization_id: str | None = Field(default=None, description="Идентификатор организации")
     attack_type: str = Field(default="unknown", description="Тип атаки")
     scenario_type: str | None = Field(default=None, description="Тип сценария")
     source_ip: str | None = Field(default=None, description="IP-адрес источника")
+    source_ips: list[str | None] = Field(default_factory=list, description="IP-адреса источника")
+    source_users: list[str | None] = Field(
+        default_factory=list,
+        description="Учётные записи источника — именно это поле используется для group_by `source_user` "
+                    "(поля `source_user` в Incident нет)",
+        examples=[["admin"]],
+    )
+    source_hosts: list[str] = Field(default_factory=list, description="Хосты источника")
+    target_users: list[str] = Field(default_factory=list, description="Целевые учётные записи")
     destination_ip: str | None = Field(default=None, description="IP-адрес назначения")
+    destination_ips: list[str] = Field(default_factory=list, description="IP-адреса назначения")
+    destination_host: str | None = Field(default=None, description="Хост назначения")
+    destination_hosts: list[str] = Field(default_factory=list, description="Хосты назначения")
     observer_host: str | None = Field(default=None, description="Хост-наблюдатель")
     target_ports: list[Any] = Field(default_factory=list, description="Порты назначения")
     request_uris: list[str] = Field(default_factory=list, description="Запрошенные URI")
@@ -311,10 +401,18 @@ class IncidentTestSchema(BaseModel):
 
 
 class IncidentArtifactSchema(BaseModel):
-    """Технический признак, извлечённый из поля RAW-события."""
+    """Технический признак, извлечённый из поля RAW-события (устаревший формат, `items[].artifacts`)."""
     type: str = Field(..., description="Тип артефакта (command, ip, user и т.д.)")
     value: Any = Field(None, description="Значение")
     field: str | None = Field(None, description="Поле RAW-события, из которого взят артефакт")
+
+
+class IncidentNormalizedArtifactSchema(BaseModel):
+    """Артефакт из нормализованных полей инцидента; относится ко всему инциденту, а не к одному RAW-событию."""
+    type: str = Field(..., description="Тип артефакта (ip, host, user, process, file, payload, hash и т.д.)")
+    field: str | None = Field(None, description="Нормализованное поле инцидента (destination_ips, process_paths, "
+                                                "sha256_hashes, payloads и т.д.)")
+    value: Any = Field(None, description="Значение")
 
 
 class IncidentArtifactEventRefSchema(BaseModel):
@@ -334,16 +432,24 @@ class IncidentArtifactItemSchema(BaseModel):
     rule_description: str | None = None
     rule_level: int | None = None
     mitre_ids: list[str] = Field(default_factory=list)
-    artifacts: list[IncidentArtifactSchema] = Field(default_factory=list)
-    artifact_count: int = 0
+    artifacts: list[IncidentArtifactSchema] = Field(
+        default_factory=list,
+        description="Устарело, оставлено для совместимости: используйте incident_artifacts"
+    )
+    artifact_count: int = Field(0, description="Устарело, оставлено для совместимости")
+    full_log: str | None = Field(None, description="Исходный текст журнала без обрезки; у части источников отсутствует")
     event_ref: IncidentArtifactEventRefSchema | None = None
     raw_url: str | None = Field(None, description="Путь к RAW-событию во внешнем API")
 
 
 class IncidentArtifactsResponseSchema(BaseModel):
-    """Ответ /hunting/incidents/{id}/artifacts; пагинация по исходным событиям."""
+    """Ответ /hunting/incidents/{id}/artifacts: артефакты инцидента и RAW-события (пагинация только по событиям)."""
     incident_id: str
     organization_id: str | None = None
+    incident_artifacts: list[IncidentNormalizedArtifactSchema] = Field(
+        default_factory=list, description="Нормализованные артефакты всего инцидента (не зависят от page/size)"
+    )
+    incident_artifact_count: int = Field(0, description="Общее количество нормализованных артефактов")
     items: list[IncidentArtifactItemSchema] = Field(default_factory=list)
     total: int = 0
     page: int = 1

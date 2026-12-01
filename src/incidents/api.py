@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, Body, Query
 from src.dependencies import DBDep
-from src.incidents.schemas import IncidentParams, UpdateAnalystStatusSchema
+from src.incidents.schemas import (
+    IncidentParams, UpdateAnalystStatusSchema, IncidentArtifactsResponseSchema, IncidentApiResponse, IncidentSchema,
+)
 from typing import Annotated
 from src.services.incident_service import IncidentService
 
@@ -11,7 +13,7 @@ QueryParams = Annotated[IncidentParams, Depends(IncidentParams)]
 router = APIRouter(prefix="/incidents", tags=["Инциденты"])
 
 
-@router.get("/")
+@router.get("/", response_model=IncidentApiResponse)
 async def get_incidents(
         db: DBDep,
         params: QueryParams
@@ -29,7 +31,7 @@ async def get_daily_count_incidents(
     return result
 
 
-@router.get("/{inc_id}")
+@router.get("/{inc_id}", response_model=IncidentSchema)
 async def get_incident_detail(
         db: DBDep,
         inc_id: str
@@ -51,15 +53,22 @@ async def get_incident_events(
     return result
 
 
-@router.get("/{inc_id}/artifacts", summary="Технические артефакты инцидента")
+@router.get(
+    "/{inc_id}/artifacts",
+    summary="Артефакты инцидента и полные RAW-журналы",
+    response_model=IncidentArtifactsResponseSchema,
+)
 async def get_incident_artifacts(
         db: DBDep,
         inc_id: str,
-        page: int = Query(default=1, ge=1, description="Номер страницы, начиная с 1"),
-        size: int = Query(default=50, ge=1, le=200, description="Количество исходных событий на странице"),
+        page: int = Query(default=1, ge=1, description="Номер страницы RAW-событий, начиная с 1"),
+        size: int = Query(default=50, ge=1, le=200, description="Количество RAW-событий на странице"),
 ):
-    """Технические признаки (команды, IP, пользователи и т.д.) из связанных RAW-событий инцидента,
-    без дедупликации. Пагинация применяется к исходным событиям."""
+    """- `incident_artifacts[]` (`type`, `field`, `value`) и `incident_artifact_count` — нормализованные артефакты
+    всего инцидента (IP, хосты, пользователи, процессы, файлы, полезная нагрузка, хеши); от `page`/`size` не зависят.
+    Для раздела артефактов использовать их.
+    - `items[]` — связанные RAW-события с пагинацией; `items[].full_log` — исходный журнал без обрезки
+    (может отсутствовать). `items[].artifacts` / `artifact_count` устарели и оставлены для совместимости."""
     return await IncidentService(db).get_incident_artifacts(inc_id, page=page, size=size)
 
 
