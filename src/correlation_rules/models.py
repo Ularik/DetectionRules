@@ -31,9 +31,9 @@ class CorrelationRuleModel(Base):
         comment="Включено ли правило",
     )
 
-    scenario_type: Mapped[str] = mapped_column(
+    scenario_type: Mapped[str | None] = mapped_column(
         String(100),
-        nullable=False,
+        nullable=True,
         index=True,
         comment="Тип сценария, который формируется этим правилом",
     )

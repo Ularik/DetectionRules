@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 from src.services.correlation_rules_service import CorrelationRuleService
 from src.services.reference_service import ReferenceService
-from src.dependencies import DBDep, AuthUserDep, EditorUserDep
+from src.dependencies import DBDep, AuthUserDep, EditorUserDep, RulesSortDep
 from src.correlation_rules.schemas import (
     CorrelationRuleRequestCreateUpdateSchema,
     CorrelationRuleStatusSchema,
@@ -22,7 +22,7 @@ from src.exceptions.schemas import error_responses
 _FORM_HINTS = (
     "Значения полей формы: `sequence` — из GET /api/attack-types/sequence, "
     "`group_by` — из GET /api/correlation-rules/group-by-fields, "
-    "`scenario_type` — из GET /api/correlation-rules/scenario-types, "
+    "`scenario_type` (только в POST /test, в создании и изменении его нет) — из GET /api/correlation-rules/scenario-types, "
     "`mitre_ids` — из GET /api/mitre/mitre. "
     "`severity`: critical, high, medium, low, info; `confidence` — 0–100; `window_seconds` > 0."
 )
@@ -36,9 +36,12 @@ router = APIRouter(prefix="/correlation-rules", tags=["Правила корре
             summary="Список правил корреляции")
 async def get_crules(
         db: DBDep,
-        user: AuthUserDep
+        user: AuthUserDep,
+        sort: RulesSortDep,
 ):
-    return await CorrelationRuleService(db).get_crules()
+    """Сортировка: `sort_by` — `created_at` (по умолчанию) или `name`, `sort_order` — `desc` (по умолчанию) или `asc`;
+    сортирует движок."""
+    return await CorrelationRuleService(db).get_crules(sort)
 
 
 @router.get("/group-by-fields", response_model=GroupByResponseSchema,

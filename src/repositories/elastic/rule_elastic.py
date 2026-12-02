@@ -12,7 +12,9 @@ class ElasticRulesRepository(ElasticRepository):
             description: str | None = None,
             enabled_only: bool = False,  # Добавляем флаг для фильтрации активных правил
             limit: int = 10,
-            offset: int = 0
+            offset: int = 0,
+            sort_by: str = "created_at",
+            sort_order: str = "desc",
     ) -> RuleApiResponseSchema:
 
         must = []
@@ -56,10 +58,22 @@ class ElasticRulesRepository(ElasticRepository):
 
             query_body = {"bool": bool_query}
 
+        # 4. Сортировка: у правила обнаружения нет поля name — «имя» это rule_id (keyword).
+        # description в индексе — text без keyword, сортировать по нему нельзя.
+        # Второй ключ — rule_id, чтобы порядок при равных датах был стабильным между страницами.
+        if sort_by == "name":
+            sort = [{"rule_id": {"order": sort_order}}]
+        else:
+            sort = [
+                {"created_at": {"order": sort_order, "unmapped_type": "date", "missing": "_last"}},
+                {"rule_id": {"order": "asc"}},
+            ]
+
         query = {
             "from": offset,
             "size": limit,
-            "query": query_body
+            "query": query_body,
+            "sort": sort,
         }
 
         items, total = await self.search(query)

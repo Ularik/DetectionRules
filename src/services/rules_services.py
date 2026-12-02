@@ -27,7 +27,9 @@ class RuleService(BaseService):
                          description: str | None = None,
                          rule_id: str | None = None,
                          limit: int = 10,
-                         offset: int = 0) -> RuleApiResponseSchema:
+                         offset: int = 0,
+                         sort_by: str = "created_at",
+                         sort_order: str = "desc") -> RuleApiResponseSchema:
         """Поиск правил в ES. Всегда возвращает страницу {total, has_next, items}:
         с rule_id — страницу из 0 или 1 правила, иначе — полнотекстовый поиск по pattern и description."""
         if offset + limit > ES_MAX_RESULT_WINDOW:
@@ -45,7 +47,8 @@ class RuleService(BaseService):
             return RuleApiResponseSchema(total=1, has_next=False, items=[rule] if offset == 0 else [])
 
         return await self.es.rulesRepository.search_rules(
-            pattern=pattern, description=description, limit=limit, offset=offset
+            pattern=pattern, description=description, limit=limit, offset=offset,
+            sort_by=sort_by, sort_order=sort_order,
         )
 
 

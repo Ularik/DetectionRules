@@ -4,6 +4,7 @@ from typing import Annotated
 from src.services.auth_service import AuthService
 from src.users.schemas import UserInCookiesSchema
 from src.utils.db_manager import DbManager
+from src.utils.sorting import RulesSort
 from src.database import AsyncSession
 
 
@@ -13,6 +14,9 @@ class Pagination(BaseModel):
 
 
 PaginationDep = Annotated[Pagination, Depends(Pagination)]
+
+
+RulesSortDep = Annotated[RulesSort, Depends(RulesSort)]
 
 
 async def get_db():

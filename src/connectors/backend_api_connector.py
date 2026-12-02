@@ -48,12 +48,13 @@ class BackendApi:
         """aiohttp принимает в query только str/int/float: приводим datetime, Enum, bool и т.п."""
         if isinstance(value, bool):
             return "true" if value else "false"
+        # Enum проверяем раньше str: у (str, Enum) str() даёт «Класс.член», а не значение
+        if isinstance(value, Enum):
+            return BackendApi._prepare_query_value(value.value)
         if isinstance(value, (str, int, float)):
             return value
         if isinstance(value, (datetime, date)):
             return value.isoformat()
-        if isinstance(value, Enum):
-            return BackendApi._prepare_query_value(value.value)
         return str(value)
 
     @classmethod

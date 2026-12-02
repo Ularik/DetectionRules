@@ -47,7 +47,7 @@ class ElasticRepository:
         return result["_source"]
 
     async def search(self, query: dict) -> tuple[list[dict], int]:
-        query["sort"] = [{"created_at": {"order": "desc", "unmapped_type": "date"}}]
+        query.setdefault("sort", [{"created_at": {"order": "desc", "unmapped_type": "date"}}])
         query["track_total_hits"] = True  # иначе total ограничен 10000
         try:
             with _handle_es_errors():

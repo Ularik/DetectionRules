@@ -39,13 +39,6 @@ class CorrelationRuleBaseSchema(BaseModel):
         default=True,
         description="Включено ли правило",
     )
-    scenario_type: str = Field(
-        ...,
-        min_length=1,
-        max_length=100,
-        description="Тип сценария, который формируется этим правилом",
-        examples=["ssh_bruteforce_chain"],
-    )
     description: Optional[str] = Field(
         default=None,
         description="Описание логики правила",
@@ -129,8 +122,11 @@ SequenceRequestField = Annotated[
 # ----------------------------------------------------------------------
 # Правило в теле POST /test — CorrelationRuleTestData из API движка (без mitre_ids)
 # ----------------------------------------------------------------------
-class CorrelationRuleTestRuleSchema(CorrelationRuleBaseSchema):
-    """Обязательны scenario_type, description, window_seconds, severity, confidence (как в API движка).
+SCENARIO_TYPE_DESCRIPTION = "Тип сценария, который формируется этим правилом (value из GET /api/correlation-rules/scenario-types)"
+
+
+class _CorrelationRuleRequestCommonSchema(CorrelationRuleBaseSchema):
+    """Общие поля тела запросов. Обязательны description, window_seconds, severity, confidence (как в API движка).
     sequence и group_by движок формально не требует, но без них правило ничего не коррелирует,
     поэтому проверяем, что они не пустые."""
     description: str = Field(
@@ -168,10 +164,21 @@ class CorrelationRuleTestRuleSchema(CorrelationRuleBaseSchema):
     )
 
 
+class CorrelationRuleTestRuleSchema(_CorrelationRuleRequestCommonSchema):
+    """Правило в POST /test — CorrelationRuleTestData движка: scenario_type обязателен, mitre_ids и name нет."""
+    scenario_type: str = Field(
+        ...,
+        min_length=1,
+        max_length=100,
+        description=SCENARIO_TYPE_DESCRIPTION,
+        examples=["ssh_bruteforce_chain"],
+    )
+
+
 # ----------------------------------------------------------------------
-# Тело запроса на создание/изменение — CorrelationRuleCreate/Update из API движка
+# Тела запросов на создание/изменение — CorrelationRuleCreate/Update из API движка
 # ----------------------------------------------------------------------
-class CorrelationRuleRequestCreateUpdateSchema(CorrelationRuleTestRuleSchema):
+class _CorrelationRuleNameMitreMixin(BaseModel):
     name: Optional[str] = Field(
         default=None,
         max_length=200,
@@ -190,6 +197,11 @@ class CorrelationRuleRequestCreateUpdateSchema(CorrelationRuleTestRuleSchema):
         return [] if v is None else v
 
 
+class CorrelationRuleRequestCreateUpdateSchema(_CorrelationRuleRequestCommonSchema, _CorrelationRuleNameMitreMixin):
+    """Тело POST / и PUT /{id} — CorrelationRuleCreate/CorrelationRuleUpdate движка.
+    scenario_type в них больше нет (если фронт его всё же пришлёт — поле отбрасывается и движку не уходит)."""
+
+
 class CorrelationRuleCreateSchema(CorrelationRuleRequestCreateUpdateSchema):
     created_by: str
     updated_by: str
@@ -199,6 +211,7 @@ class CorrelationRuleDBSchema(CorrelationRuleBaseSchema):
     id: int
     correlation_id: str | None = None
     name: Optional[str] = Field(default=None, description=NAME_DESCRIPTION)
+    scenario_type: Optional[str] = Field(default=None, description=SCENARIO_TYPE_DESCRIPTION)
     mitre_ids: List[str] = Field(default_factory=list, description=MITRE_IDS_DESCRIPTION)
     created_by: str
     updated_by: str
@@ -225,6 +238,11 @@ class CorrelationRuleESSchema(CorrelationRuleBaseSchema):
     """Правило корреляции в том виде, в каком его отдаёт внешний API"""
     correlation_id: str = Field(description="Идентификатор правила корреляции", examples=["CORR-0031399A"])
     name: Optional[str] = Field(default=None, description=NAME_DESCRIPTION)
+    scenario_type: Optional[str] = Field(
+        default=None,
+        description=SCENARIO_TYPE_DESCRIPTION + "; при создании и изменении не передаётся, может быть null",
+        examples=["ssh_bruteforce_chain"],
+    )
     mitre_ids: List[str] = Field(default_factory=list, description=MITRE_IDS_DESCRIPTION, examples=[["T1110"]])
 
     @field_validator("mitre_ids", mode="before")

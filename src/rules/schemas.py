@@ -28,7 +28,6 @@ class RuleBaseSchema(BaseModel):
     conditions: list[RuleConditionSchema] = Field(default_factory=list)
     category: str | None = None
     attack_type: str | None = None
-    scenario_type: str | None = None
     mitre_ids: list[str] = Field(default_factory=list)
     tactics: list[str] = Field(default_factory=list)
     severity_hint: RuleSeverityHintEnum = Field(
@@ -46,8 +45,13 @@ class RuleBaseSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True, extra="ignore")
 
 
+SCENARIO_TYPE_READ_DESCRIPTION = ("Тип сценария — убран из формы правила обнаружения, в запросах не принимается; "
+                                  "заполнен только у старых правил")
+
+
 class RuleRequestCreateUpdateSchema(RuleBaseSchema):
-    """Тело запроса на создание/изменение: category, attack_type, description обязательны, как в API движка"""
+    """Тело запроса на создание/изменение: category, attack_type, description обязательны, как в API движка.
+    scenario_type убран из формы (если фронт его пришлёт — поле отбрасывается)."""
     category: str
     attack_type: str
     description: str
@@ -63,6 +67,7 @@ class RuleSetStatusApiResponseSchema(BaseModel):
 
 
 class RuleInDbSchema(RuleBaseSchema):
+    scenario_type: str | None = Field(None, description=SCENARIO_TYPE_READ_DESCRIPTION)
     created_at: datetime
     updated_at: datetime
     unique_id: int
@@ -84,7 +89,6 @@ RULE_ES_EXAMPLE: dict[str, Any] = {
     ],
     "category": "sql_injection",
     "attack_type": "sql_injection",
-    "scenario_type": "web_attack",
     "mitre_ids": ["T1190"],
     "tactics": ["Initial Access"],
     "severity_hint": "high",
@@ -103,6 +107,7 @@ RULE_ES_EXAMPLE: dict[str, Any] = {
 
 
 class RuleESSchema(RuleBaseSchema):   # в базе elastic храним прямо в поля created_by, upda...
+    scenario_type: str | None = Field(None, description=SCENARIO_TYPE_READ_DESCRIPTION)
     # могут отсутствовать у правил, созданных напрямую через API движка
     created_by: str | None = None
     updated_by: str | None = None
@@ -117,6 +122,7 @@ class RuleESSchema(RuleBaseSchema):   # в базе elastic храним пря�
 
 
 class RuleDBSchema(RuleBaseSchema):
+    scenario_type: str | None = Field(None, description=SCENARIO_TYPE_READ_DESCRIPTION)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

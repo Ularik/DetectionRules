@@ -3,7 +3,7 @@ from src.rules.models import RuleSeverityHintEnum
 from src.rules.schemas import DetectionCategoryCreateSchema, RuleApiResponseSchema, RuleESSchema
 from src.services.reference_service import ReferenceService
 from src.services.rules_services import RuleService
-from src.dependencies import DBDep, PaginationDep, get_admin_user, get_editor_user, get_current_user
+from src.dependencies import DBDep, PaginationDep, RulesSortDep, get_admin_user, get_editor_user, get_current_user
 from src.exceptions.schemas import error_responses
 from src.rules.admin.api import router as admin_router
 from src.rules.analyst.api import router as analyst_router
@@ -33,16 +33,20 @@ router.include_router(
     responses=error_responses(400, 401, 503),
     summary="Поиск правил",
     description="Поиск по `pattern` и/или `description` с пагинацией. "
-                "С `rule_id` возвращает страницу из одного правила (или пустую, если правила нет).",
+                "С `rule_id` возвращает страницу из одного правила (или пустую, если правила нет). "
+                "Сортировка: `sort_by` — `created_at` (по умолчанию) или `name` (у правил обнаружения это `rule_id`), "
+                "`sort_order` — `desc` (по умолчанию) или `asc`.",
 )
 async def get_rules(
         db: DBDep,
         paging: PaginationDep,
+        sort: RulesSortDep,
         pattern: str | None = None,
         rule_id: str | None = None,
         description: str | None = None,
         ):
-    return await RuleService(db).find_rules(pattern, description, rule_id, limit=paging.limit, offset=paging.offset)
+    return await RuleService(db).find_rules(pattern, description, rule_id, limit=paging.limit, offset=paging.offset,
+                                            sort_by=sort.sort_by.value, sort_order=sort.sort_order.value)
 
 
 @router.get("/enums/severity-hints", tags=["Правила"], dependencies=[Depends(get_current_user)],

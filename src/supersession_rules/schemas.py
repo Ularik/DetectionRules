@@ -9,7 +9,6 @@ from src.incidents.schemas import IncidentTestSchema
 
 SuppressionMode = Literal["suppress"]
 SuppressionDecision = Literal["malicious", "suspicious", "benign"]
-SuppressionSeverity = Literal["critical", "high", "medium", "low", "info"]
 SuppressionIncidentAction = Literal["block", "investigate", "monitor", "ignore"]
 
 
@@ -38,13 +37,10 @@ class SuppressionMatchSchema(BaseModel):
 
 
 class SuppressionActionSchema(BaseModel):
-    """Действие при срабатывании (SuppressionAction). Все переопределения необязательны."""
-    mode: SuppressionMode = Field(default="suppress", description="Режим обработки (движок поддерживает только suppress)")
-    attack_type: Optional[str] = Field(default=None, description="Переопределение attack_type Incident (справочник /attack-types)")
-    decision: Optional[SuppressionDecision] = Field(default=None, description="Переопределение decision Incident")
-    severity: Optional[SuppressionSeverity] = Field(default=None, description="Переопределение severity Incident")
-    risk_score: Optional[int] = Field(default=None, ge=0, le=100, description="Переопределение risk_score Incident")
-    action: Optional[SuppressionIncidentAction] = Field(default=None, description="Переопределение итогового действия Incident")
+    """Действие при срабатывании (SuppressionAction движка): только mode, suppressed, suppression_reason.
+    Прежние переопределения (attack_type, decision, severity, risk_score, action) движок больше не принимает —
+    присланные значения отбрасываются."""
+    mode: SuppressionMode = Field(default="suppress", description="Режим обработки (всегда suppress)")
     suppressed: bool = Field(default=True, description="Признак suppressed у Incident")
     suppression_reason: Optional[str] = Field(default=None, description="Причина подавления")
 
@@ -66,14 +62,10 @@ class SuppressionMatchResponseSchema(BaseModel):
 
 
 class SuppressionActionResponseSchema(BaseModel):
-    """Действие в ответе: все переопределения необязательны и могут быть null"""
-    mode: Optional[str] = Field(default="suppress", description="Режим обработки")
-    attack_type: Optional[str] = Field(default=None, description="Переопределение типа атаки")
-    decision: Optional[str] = Field(default=None, description="Переопределение decision (malicious|suspicious|benign)")
-    severity: Optional[str] = Field(default=None, description="Переопределение severity (critical|high|medium|low|info)")
-    risk_score: Optional[int] = Field(default=None, description="Переопределение risk_score (0–100)")
-    action: Optional[str] = Field(default=None, description="Переопределение действия (block|investigate|monitor|ignore)")
-    suppressed: bool = Field(default=True, description="Признак подавления Incident")
+    """Действие в ответе (сверено с фактическими ответами движка): mode, suppressed, suppression_reason"""
+    # str, а не Literal: в старых правилах движка встречается значение с опечаткой ("supress")
+    mode: str = Field(default="suppress", description="Режим обработки (всегда suppress)")
+    suppressed: bool = Field(default=True, description="true — инцидент подавляется, false — нет")
     suppression_reason: Optional[str] = Field(default=None, description="Причина подавления")
 
 
@@ -98,9 +90,7 @@ class SuppressionRuleSchema(BaseModel):
         "match": {"source_ip": "10.10.10.10", "destination_ip": None, "dst_port": None, "observer_host": None,
                   "attack_type": "network_scan", "detection_rule_id": None, "category": None,
                   "paths": [], "path_prefixes": [], "contains": []},
-        "action": {"mode": "suppress", "attack_type": None, "decision": None, "severity": "low",
-                   "risk_score": None, "action": "ignore", "suppressed": True,
-                   "suppression_reason": "Trusted vulnerability scanner"},
+        "action": {"mode": "suppress", "suppressed": True, "suppression_reason": "Trusted vulnerability scanner"},
         "tags": ["scanner", "trusted"],
         "created_at": None, "updated_at": None, "created_by": "dev", "updated_by": "dev",
     }]})
@@ -115,7 +105,7 @@ class SuppressionTestResultSchema(BaseModel):
     """Итоговые значения Incident после применения правила"""
     severity: Optional[str] = None
     decision: Optional[str] = None
-    risk_score: Optional[int] = None
+    risk_score: Optional[float] = None  # движок отдаёт число с плавающей точкой (80.0)
     action: Optional[str] = None
     suppressed: bool
 
@@ -145,10 +135,9 @@ class SuppressionRuleUpdateSchema(BaseModel):
     risk_score: Optional[int] = Field(default=None, ge=0, le=100, description="Переопределение risk_score Incident (старый плоский формат)")
     action: Union[SuppressionActionSchema, SuppressionIncidentAction, None] = Field(
         default=None,
-        description="Блок action целиком (объект SuppressionAction, поля — из GET /api/supersession-rules/"
-                    "suppression-action-fields) или, в старом формате, строка итогового действия Incident",
-        examples=[{"mode": "suppress", "attack_type": "network_scan", "severity": "low", "action": "ignore",
-                   "suppressed": True, "suppression_reason": "Trusted vulnerability scanner"}],
+        description="Блок action целиком (объект SuppressionAction: mode, suppressed, suppression_reason) "
+                    "или, в старом формате, строка итогового действия Incident",
+        examples=[{"mode": "suppress", "suppressed": True, "suppression_reason": "Trusted vulnerability scanner"}],
     )
     suppressed: bool = Field(default=True, description="Признак suppressed у Incident (старый плоский формат)")
     suppression_reason: Optional[str] = Field(default=None, description="Причина подавления (старый плоский формат)")

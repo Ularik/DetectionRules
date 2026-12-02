@@ -1,5 +1,7 @@
 import datetime
 
+from src.utils.sorting import RulesSort
+
 from src.correlation_rules.schemas import (CorrelationRuleCreateSchema,
         CorrelationApiResponseSchema,
         CorrelationRuleRequestCreateUpdateSchema,
@@ -49,8 +51,8 @@ class CorrelationRuleService(BaseService):
         await self.db.save()
         return result.rule
 
-    async def get_crules(self) -> list[CorrelationRuleESSchema]:
-        res = await self.main_backend.get("/correlation-rules")
+    async def get_crules(self, sort: RulesSort | None = None) -> list[CorrelationRuleESSchema]:
+        res = await self.main_backend.get("/correlation-rules", params=sort)
         return [CorrelationRuleESSchema.model_validate(r) for r in res]
 
     async def get_crule_detail(self, correlation_id: str) -> CorrelationRuleESSchema:

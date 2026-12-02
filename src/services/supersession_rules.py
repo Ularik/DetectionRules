@@ -1,3 +1,4 @@
+from src.utils.sorting import RulesSort
 from src.services.base import BaseService
 from src.supersession_rules.schemas import SuppressionRuleSchema, SuppressionRuleUpdateSchema, \
     SuppressionRuleCreateUpdateResultSchema, MatchFieldResponseSchema, SuppressionRequestPostSchema, \
@@ -7,8 +8,8 @@ from src.supersession_rules.schemas import SuppressionRuleSchema, SuppressionRul
 
 class SuperSessionService(BaseService):
 
-    async def get_supersets(self) -> list[SuppressionRuleSchema]:
-        result = await self.main_backend.get("/suppression-rules")
+    async def get_supersets(self, sort: RulesSort | None = None) -> list[SuppressionRuleSchema]:
+        result = await self.main_backend.get("/suppression-rules", params=sort)
         return [SuppressionRuleSchema.model_validate(r) for r in result]
 
     async def get_supersets_match_fields(self) -> MatchFieldResponseSchema:
